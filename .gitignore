@@ -45,4 +45,6 @@ data/temp/
 # charts/
 
 # Jupyter notebooks (if you add any later)
-.ipynb_checkpoints/
+.ipynb_checkpoints/charts/
+data/
+exports/

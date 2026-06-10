@@ -426,3 +426,5 @@ def summarize(df: pd.DataFrame) -> pd.DataFrame:
 def available_procedures(df: pd.DataFrame) -> list[str]:
     """Return an alphabetically sorted list of all procedure names in the data."""
     return sorted(df["procedure"].dropna().astype(str).unique())
+# Internal column name for % meeting benchmark (used by Chart 4)
+COL_BENCHMARK_OPTIONAL = "benchmark_pct"

@@ -246,7 +246,7 @@ def chart_trend_for_procedure(
         ("Manitoba", filter_manitoba(proc_df), MANITOBA_BLUE, "s", "--"),
     ]
 
-    fig, ax = plt.subplots(figsize=(12, 6))
+    fig, ax = plt.subplots(figsize=(12, 7))
     plotted = False
 
     for label, level_df, color, marker, linestyle in series:
@@ -420,5 +420,114 @@ def chart_wrha_vs_manitoba_regions(
               "WRHA / Winnipeg vs. Other Regional Health Authorities",
         xlabel="Median Wait Time (Days)",
         ylabel="Regional Health Authority (RHA)",
+    )
+    _show_or_save(fig, output_path)
+# ============================================================
+# ============================================================
+# CHART 4 — Line chart: % meeting 182-day benchmark over time
+# Shows what share of patients received surgery within the
+# pan-Canadian benchmark across all available fiscal years.
+# Canada (red) and Manitoba (blue) are compared side by side.
+# ============================================================
+ 
+def chart_benchmark_trend(
+    df: pd.DataFrame, procedure: str, output_path: str | None = None
+) -> None:
+    """
+    Line chart: percentage of patients meeting the 182-day benchmark
+    over all fiscal years — Canada vs. Manitoba — for one procedure.
+ 
+    This chart answers: "Are waits getting better or worse over time?"
+    A declining line = fewer patients treated on time (worsening backlog).
+    A rising line = system recovery and improved access.
+ 
+    Note: this chart requires a '% meeting benchmark' column in the data.
+    If that column is absent (e.g. in mock data), a clear message is shown.
+    """
+    from load_data import COL_BENCHMARK_OPTIONAL   # imported here to avoid circular issues
+ 
+    proc_df = filter_by_procedure(df, procedure)
+    if proc_df.empty:
+        print(f"[INFO] No records for: {procedure!r}")
+        return
+ 
+    # Check whether benchmark data exists in this dataset
+    if "benchmark_pct" not in proc_df.columns:
+        print(
+            f"[INFO] Chart 4 requires a '% meeting benchmark' column.\n"
+            f"       This column is present in the real CIHI XLSX but not in mock data.\n"
+            f"       Download the real file and re-run to see this chart."
+        )
+        return
+ 
+    series = [
+        ("Canada",   filter_national(proc_df), CANADA_RED,    "o", "-"),
+        ("Manitoba", filter_manitoba(proc_df), MANITOBA_BLUE, "s", "--"),
+    ]
+ 
+    fig, ax = plt.subplots(figsize=(12, 6))
+    plotted = False
+ 
+    for label, level_df, color, marker, linestyle in series:
+        # Average benchmark % per fiscal year
+        trend = (
+            level_df.groupby("fiscal_year", as_index=False)["benchmark_pct"]
+            .mean()
+        )
+        if trend.empty or trend["benchmark_pct"].isna().all():
+            continue
+ 
+        # Sort years chronologically
+        trend["fiscal_year"] = pd.Categorical(
+            trend["fiscal_year"],
+            categories=sort_fiscal_years(trend["fiscal_year"]),
+            ordered=True,
+        )
+        trend = trend.sort_values("fiscal_year")
+        plotted = True
+ 
+        ax.plot(
+            trend["fiscal_year"], trend["benchmark_pct"],
+            marker=marker, markersize=6, linewidth=2.5,
+            label=label, color=color, linestyle=linestyle,
+        )
+ 
+        # Label each point with its percentage value
+        offset_y = 8 if label == "Canada" else -16
+        for _, row in trend.iterrows():
+            if not pd.isna(row["benchmark_pct"]):
+                ax.annotate(
+                    f"{row['benchmark_pct']:.0f}%",
+                    xy=(row["fiscal_year"], row["benchmark_pct"]),
+                    xytext=(0, offset_y),
+                    textcoords="offset points",
+                    ha="center", fontsize=8,
+                    color=color, fontweight="bold",
+                )
+ 
+    if not plotted:
+        print(f"[INFO] No benchmark trend data found for {procedure!r}.")
+        plt.close(fig)
+        return
+ 
+    # Y-axis: percentages from 0-100
+    ax.set_ylim(0, 110)
+    ax.yaxis.set_major_formatter(
+        plt.FuncFormatter(lambda x, _: f"{x:.0f}%")
+    )
+ 
+    # 100% reference line — the ideal target
+    _add_benchmark_line(ax, 100, "100% target")
+ 
+    ax.tick_params(axis="x", rotation=30)
+    ax.legend(frameon=True, facecolor=BACKGROUND, edgecolor="none",
+              loc="lower left", fontsize=9)
+ 
+    _style(
+        ax,
+        title=f"% Patients Meeting 182-Day Benchmark: {procedure}\n"
+              "Canada vs. Manitoba  (all available fiscal years)",
+        xlabel="Fiscal Year",
+        ylabel="% Meeting 182-Day Benchmark",
     )
     _show_or_save(fig, output_path)
