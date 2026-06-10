@@ -1,0 +1,48 @@
+
+# ============================================================
+# .gitignore
+# Files and folders that should NOT be uploaded to GitHub.
+# ============================================================
+
+# Python virtual environments
+.venv/
+venv/
+env/
+.venz/
+
+# Python cache files (auto-generated, not needed in repo)
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+# OS-generated files
+.DS_Store          # macOS
+Thumbs.db          # Windows
+desktop.ini        # Windows
+
+# IDE settings
+.vscode/
+.idea/
+*.swp
+*.swo
+
+
+# Data files (optional)
+data/raw/
+data/temp/
+
+# Logs
+*.log
+
+# The data folder contains the CIHI XLSX file.
+# Uncomment the next line if you do NOT want to include it in GitHub
+# (e.g. if you are using the real CIHI file and want to keep it local).
+# The mock-generated file is fine to include since it contains no real data.
+# data/
+
+# Chart output images (optional — comment out if you want charts in the repo)
+# charts/
+
+# Jupyter notebooks (if you add any later)
+.ipynb_checkpoints/
