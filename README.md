@@ -34,9 +34,11 @@ than any single number alone.
 - **Auto-generates mock data** as a fallback if the file is not present —
   so the dashboard always runs without errors
 - Configurable column aliases — tolerates CIHI schema changes across annual releases
-- Three publication-quality matplotlib charts with consistent colour styling
+- Four publication-quality matplotlib charts with consistent colour styling
 - ANSI-coloured terminal menu with Unicode summary tables
 - All charts saved as PNG files in a `charts/` folder
+- CSV export of the full summary table to an `exports/` folder
+- `--procedure` command-line argument for power users to skip the picker menu
 - Graceful handling of missing sub-provincial data (e.g. centralized procedures)
 
 ---
@@ -45,14 +47,16 @@ than any single number alone.
 
 ```
   MAIN MENU
-  ──────────────────────────────────────────────────
-  1  Summary table      (all 3 geographic levels)
-  2  Chart: Comparison  (all procedures, latest year)
-  3  Chart: Trend       (one procedure, all years)
-  4  Chart: MB Regions  (WRHA vs. other RHAs)
-  5  Procedure detail   (stats + trend for one procedure)
+  ──────────────────────────────────────────────────────
+  1  Summary table       (all 3 geographic levels)
+  2  Chart: Comparison   (all procedures, latest year)
+  3  Chart: Trend        (one procedure, all years)
+  4  Chart: MB Regions   (WRHA vs. other RHAs)
+  5  Chart: Benchmark %  (% meeting 182-day standard)
+  6  Procedure detail    (stats + trend summary)
+  7  Export to CSV       (save summary to exports/)
   Q  Quit
-  ──────────────────────────────────────────────────
+  ──────────────────────────────────────────────────────
 ```
 
 ---
@@ -60,13 +64,13 @@ than any single number alone.
 ## 📈 Charts
 
 ### Chart 1 — Procedure Comparison (Latest Year)
-Grouped bar chart: Canada vs. Manitoba vs. WRHA/Winnipeg across all procedures.
-Includes the 182-day pan-Canadian benchmark reference line.
-Values labeled on every bar.
+Grouped bar chart: Canada vs. Manitoba vs. WRHA/Winnipeg across all procedures
+in the most recent fiscal year. Includes the 182-day pan-Canadian benchmark
+reference line. Values labeled on every bar.
 
 ### Chart 2 — Trend Over Years
 Line chart: Canada vs. Manitoba median wait time across all available fiscal
-years for a user-selected procedure. Each point is labeled. Includes the
+years for a user-selected procedure. Each data point is labeled. Includes the
 182-day benchmark line.
 
 ### Chart 3 — Manitoba Regional Comparison
@@ -74,19 +78,25 @@ Horizontal bar chart: WRHA/Winnipeg vs. Prairie Mountain, Interlake, Northern,
 and Brandon RHAs for a user-selected procedure. Renders a graceful informational
 panel when sub-provincial data is unavailable (e.g. CABG is centralized at WRHA).
 
+### Chart 4 — Benchmark % Over Time
+Line chart: percentage of patients receiving care within the 182-day benchmark
+across all fiscal years — Canada vs. Manitoba. Shows whether access is improving
+or worsening over time. Requires the real CIHI file (not available in mock data).
+
 ---
 
 ## 🗂️ Project Structure
 
 ```
-Canadian_Hospital_Times/
+Canada_Hospital_Times_CIP/
 ├── data/
 │   └── cihi_wait_times.xlsx   ← real CIHI file, or auto-generated mock
 ├── charts/                    ← PNG chart outputs (auto-created on first run)
+├── exports/                   ← CSV exports (auto-created on first run)
 ├── load_data.py               ← data loading, cleaning, and filtering
-├── visualize.py               ← three matplotlib charts
+├── visualize.py               ← four matplotlib charts
 ├── main.py                    ← interactive terminal menu (run this)
-├── .gitignore                 ← excludes venv, cache, IDE files from GitHub
+├── .gitignore                 ← excludes venv, cache, and generated files
 └── README.md                  ← this file
 ```
 
@@ -113,22 +123,23 @@ Save it as `data/cihi_wait_times.xlsx` inside the project folder.
 pip install pandas openpyxl matplotlib numpy
 ```
 
+| Library | Purpose |
+|---|---|
+| `pandas` | Loads, cleans, and filters the CIHI Excel data |
+| `openpyxl` | Reads and writes `.xlsx` Excel files |
+| `matplotlib` | Generates the four charts and saves them as PNG files |
+| `numpy` | Powers the mock data generator (random numbers, math) |
+
 ### Step 3 — Run the dashboard
 
 ```bash
-python main.py
-```
-
-**Windows PowerShell:**
-```powershell
-cd "C:\Users\<you>\data-project\Canadian_Hospital_Times"
-python main.py
-```
-
-**WSL Ubuntu:**
-```bash
-cd /mnt/c/Users/<you>/data-project/Canadian_Hospital_Times
 python3 main.py
+```
+
+To skip the procedure picker for chart and detail options:
+
+```bash
+python3 main.py --procedure "Hip Replacement"
 ```
 
 ---
@@ -159,8 +170,8 @@ in your file — use these to verify or update `REGION_LABELS` if needed.
 | `FileNotFoundError` | File auto-generates on first run — or check the path when prompted |
 | `KeyError` on a column | Update `COLUMN_ALIASES` in `load_data.py` |
 | Empty regional chart | CIHI file may lack sub-provincial MB data; try another procedure |
-| Chart window doesn't open (WSL) | Run from Windows PowerShell instead |
-| ANSI colours not showing (Windows CMD) | Use Windows Terminal or PowerShell 7+ |
+| Chart window doesn't open | Expected in WSL — charts still save as PNG in `charts/` |
+| ANSI colours not showing | Use Windows Terminal or PowerShell 7+ instead of CMD |
 
 ---
 
@@ -172,8 +183,7 @@ in your file — use these to verify or update `REGION_LABELS` if needed.
 - Series page: https://www.cihi.ca/en/wait-times-for-priority-procedures-in-canada-series
 
 Procedures covered: Hip Replacement · Knee Replacement · Cataract Surgery ·
-Hip Fracture Repair · Cancer Surgery · Radiation Therapy · Cardiac Care ·
-MRI/CT Diagnostic Imaging
+Coronary Artery Bypass Graft (CABG) · MRI Scan · CT Scan
 
 **Pan-Canadian benchmark** for Hip and Knee Replacement: **182 days (26 weeks)**,
 established by federal, provincial, and territorial governments.
@@ -210,11 +220,24 @@ This project demonstrates:
 
 ## 🗺️ Future Enhancements
 
-- [ ] Export summary tables to CSV
-- [ ] Streamlit web dashboard version
+- [ ] Streamlit web dashboard version with interactive dropdown slicers
+- [ ] Plotly charts with hover tooltips replacing static matplotlib PNGs
 - [ ] Predictive trend forecasting using `statsmodels`
 - [ ] Extend to additional provinces for cross-provincial comparison
 - [ ] Automated CIHI data download on startup
+
+---
+
+## 🙏 Acknowledgments
+
+This project was built with the assistance of
+[Claude](https://claude.ai) (Anthropic's AI assistant),
+which helped with project architecture, code structure,
+chart styling, SQL equivalents, and iterative debugging
+throughout the development process.
+
+All domain knowledge, healthcare context, design decisions,
+and final implementation choices are my own.
 
 ---
 
