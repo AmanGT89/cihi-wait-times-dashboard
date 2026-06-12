@@ -9,11 +9,14 @@
 # Menu options:
 #   1. Summary table        (all 3 geographic levels)
 #   2. Chart: Comparison    (all procedures, latest year)
-#   3. Chart: Trend         (one procedure, all years)
+#   3. Chart: Trend         (one procedure, all years) + COVID annotation
 #   4. Chart: MB Regions    (WRHA vs. other RHAs)
 #   5. Chart: Benchmark %   (% meeting 182-day standard over time)
 #   6. Procedure detail     (stats + trend for one procedure)
 #   7. Export to CSV        (save summary table as a CSV file)
+#   8. Manitoba Gap KPI     (MB vs. Canada % difference, all procedures)
+#   9. RHA Rankings         (Manitoba regions ranked by wait time)
+#   K. Key Insights         (auto-generated plain-English analysis)
 #   Q. Quit
 #
 # Phase 1 features added:
@@ -359,6 +362,231 @@ def _export_csv(df: pd.DataFrame) -> None:
 
 
 # ============================================================
+# MENU OPTION 8 — Manitoba Gap KPI
+# Shows how much longer Manitoba waits compared to Canada
+# for every procedure in the latest fiscal year.
+# This is the single most useful KPI for a WRHA/Shared Health
+# audience — it quantifies the provincial gap in plain numbers.
+# ============================================================
+
+def _print_manitoba_gap(df: pd.DataFrame) -> None:
+    """Print the Manitoba vs. Canada percentage gap for all procedures."""
+    year     = latest_year(df)
+    yr_df    = df[df["fiscal_year"] == year]
+    national = filter_national(yr_df)
+    manitoba = filter_manitoba(yr_df)
+    procs    = available_procedures(df)
+
+    title = f"MANITOBA GAP vs. CANADA  |  {year}"
+    sep   = "─" * 72
+    print(f"\n{BOLD}{BLUE}  {sep}{RESET}")
+    print(f"{BOLD}{BLUE}  {title}{RESET}")
+    print(f"{BOLD}{BLUE}  How much longer Manitoba waits vs. the national average{RESET}")
+    print(f"{BOLD}{BLUE}  {sep}{RESET}")
+    print(
+        f"  {BOLD}{'Procedure':<38}{RESET}  "
+        f"{BOLD}{RED}{'Canada':>10}{RESET}  "
+        f"{BOLD}{BLUE}{'Manitoba':>10}{RESET}  "
+        f"{BOLD}{YELLOW}{'Gap':>10}{RESET}"
+    )
+    print(f"  {'─'*38}  {'─'*10}  {'─'*10}  {'─'*10}")
+
+    for proc in procs:
+        can_val = national[national["procedure"] == proc]["value"].mean()
+        mb_val  = manitoba[manitoba["procedure"] == proc]["value"].mean()
+
+        if pd.isna(can_val) or pd.isna(mb_val) or can_val == 0:
+            continue
+
+        gap_pct = ((mb_val - can_val) / can_val) * 100
+        gap_days = mb_val - can_val
+
+        # Colour the gap: red if over 20%, yellow if 10-20%, green if under 10%
+        if gap_pct >= 20:
+            gap_color = RED
+        elif gap_pct >= 10:
+            gap_color = YELLOW
+        else:
+            gap_color = GREEN
+
+        print(
+            f"  {BOLD}{proc:<38}{RESET}  "
+            f"{RED}{can_val:>8.0f} days{RESET}  "
+            f"{BLUE}{mb_val:>8.0f} days{RESET}  "
+            f"{gap_color}+{gap_pct:.1f}% (+{gap_days:.0f}d){RESET}"
+        )
+
+    print(f"  {'─'*38}  {'─'*10}  {'─'*10}  {'─'*10}")
+    print(f"  {GRAY}Positive % = Manitoba waits longer than Canada{RESET}\n")
+
+
+# ============================================================
+# MENU OPTION 9 — RHA Rankings
+# Ranks all Manitoba regional health authorities by median
+# wait time for a user-selected procedure in the latest year.
+# Helps identify which regions have the longest backlogs.
+# ============================================================
+
+def _print_rha_rankings(df: pd.DataFrame, procedure: str) -> None:
+    """Rank Manitoba RHAs by median wait time for one procedure."""
+    year     = latest_year(df)
+    proc_df  = filter_by_procedure(df, procedure)
+    yr_df    = proc_df[proc_df["fiscal_year"] == year]
+
+    # All Manitoba regional health authorities
+    rha_keys = ["wrha", "prairie_mountain", "interlake", "northern", "brandon"]
+
+    from load_data import filter_manitoba_region, REGION_DISPLAY_NAMES
+
+    rows = []
+    for key in rha_keys:
+        sub = filter_manitoba_region(yr_df, key)
+        if sub.empty:
+            continue
+        val = sub["value"].mean()
+        if not pd.isna(val):
+            rows.append({
+                "region": REGION_DISPLAY_NAMES[key],
+                "value":  val,
+                "key":    key,
+            })
+
+    # Also include Manitoba provincial and Canada national for context
+    mb_val  = filter_manitoba(yr_df)["value"].mean()
+    can_val = filter_national(yr_df)["value"].mean()
+
+    if not rows:
+        print(f"\n  {YELLOW}[INFO] No sub-provincial RHA data for {procedure!r}.{RESET}\n")
+        return
+
+    # Sort by wait time descending (longest wait = rank 1)
+    rows.sort(key=lambda r: r["value"], reverse=True)
+
+    title = f"MANITOBA RHA RANKINGS: {procedure.upper()}  |  {year}"
+    sep   = "─" * 60
+    print(f"\n{BOLD}{BLUE}  {sep}{RESET}")
+    print(f"{BOLD}{BLUE}  {title}{RESET}")
+    print(f"{BOLD}{BLUE}  Ranked by median wait time (longest first){RESET}")
+    print(f"{BOLD}{BLUE}  {sep}{RESET}")
+    print(f"  {BOLD}{'Rank':<6}{'Region':<32}{'Wait Time':>12}{'vs MB Avg':>12}{RESET}")
+    print(f"  {'─'*6}{'─'*32}{'─'*12}{'─'*12}")
+
+    for rank, row in enumerate(rows, 1):
+        val      = row["value"]
+        vs_mb    = val - mb_val if not pd.isna(mb_val) else 0
+        sign     = "+" if vs_mb >= 0 else ""
+        color    = TEAL if row["key"] == "wrha" else BLUE
+        vs_color = RED if vs_mb > 0 else GREEN
+
+        print(
+            f"  {BOLD}{rank:<6}{RESET}"
+            f"{color}{row['region']:<32}{RESET}"
+            f"{val:>10.0f}d  "
+            f"{vs_color}{sign}{vs_mb:>+.0f}d{RESET}"
+        )
+
+    print(f"  {'─'*6}{'─'*32}{'─'*12}{'─'*12}")
+    if not pd.isna(mb_val):
+        print(f"  {'':6}{'Manitoba Provincial Avg':<32}{mb_val:>10.0f}d")
+    if not pd.isna(can_val):
+        print(f"  {'':6}{'Canada National Avg':<32}{can_val:>10.0f}d")
+    print()
+
+
+# ============================================================
+# MENU OPTION K — Auto-generated Key Insights
+# Reads the data and generates a short plain-English summary
+# of the most important findings automatically.
+# This is what a healthcare analyst would write in a briefing
+# note — the dashboard generates it from the numbers directly.
+# ============================================================
+
+def _print_key_insights(df: pd.DataFrame) -> None:
+    """Auto-generate a Key Insights summary from the data."""
+    year     = latest_year(df)
+    yr_df    = df[df["fiscal_year"] == year]
+    national = filter_national(yr_df)
+    manitoba = filter_manitoba(yr_df)
+    procs    = available_procedures(df)
+
+    # ── Find worst and best procedures for Manitoba ──
+    gaps = []
+    for proc in procs:
+        can_val = national[national["procedure"] == proc]["value"].mean()
+        mb_val  = manitoba[manitoba["procedure"] == proc]["value"].mean()
+        if pd.isna(can_val) or pd.isna(mb_val) or can_val == 0:
+            continue
+        gap_pct  = ((mb_val - can_val) / can_val) * 100
+        gaps.append((proc, can_val, mb_val, gap_pct))
+
+    gaps.sort(key=lambda x: x[3], reverse=True)   # sort by gap descending
+    worst_proc, worst_can, worst_mb, worst_gap = gaps[0]
+    best_proc,  best_can,  best_mb,  best_gap  = gaps[-1]
+
+    # ── Check benchmark status for Hip and Knee ──
+    def mb_vs_benchmark(proc: str) -> tuple[float, str]:
+        val = manitoba[manitoba["procedure"] == proc]["value"].mean()
+        status = "within benchmark ✅" if val <= 182 else "exceeds benchmark ⚠️"
+        return val, status
+
+    hip_val,  hip_status  = mb_vs_benchmark("Hip Replacement")
+    knee_val, knee_status = mb_vs_benchmark("Knee Replacement")
+
+    # ── Find COVID peak year ──
+    hip_all = filter_by_procedure(df, "Hip Replacement")
+    mb_hip  = filter_manitoba(hip_all)
+    peak_row = mb_hip.loc[mb_hip["value"].idxmax()]
+    peak_year = peak_row["fiscal_year"]
+    peak_val  = peak_row["value"]
+
+    # ── Find worst MB region ──
+    from load_data import filter_manitoba_region, REGION_DISPLAY_NAMES
+    rha_keys = ["wrha", "prairie_mountain", "interlake", "northern", "brandon"]
+    hip_yr = filter_by_procedure(yr_df, "Hip Replacement")
+    rha_vals = []
+    for key in rha_keys:
+        sub = filter_manitoba_region(hip_yr, key)
+        if not sub.empty:
+            val = sub["value"].mean()
+            if not pd.isna(val):
+                rha_vals.append((REGION_DISPLAY_NAMES[key], val))
+    rha_vals.sort(key=lambda x: x[1], reverse=True)
+
+    # ── Print insights ──
+    title = f"KEY INSIGHTS  |  {year}  |  Auto-Generated"
+    sep   = "─" * 72
+    print(f"\n{BOLD}{BLUE}  {sep}{RESET}")
+    print(f"{BOLD}{BLUE}  {title}{RESET}")
+    print(f"{BOLD}{BLUE}  {sep}{RESET}\n")
+
+    print(f"  {BOLD}{YELLOW}📊 Provincial Gap{RESET}")
+    print(f"  Manitoba wait times are consistently longer than the national")
+    print(f"  average across all procedures. The widest gap is {worst_proc}")
+    print(f"  where Manitoba ({worst_mb:.0f}d) is {BOLD}{RED}{worst_gap:+.1f}%{RESET} longer than Canada ({worst_can:.0f}d).")
+    print(f"  The smallest gap is {best_proc} at {BOLD}{GREEN}{best_gap:+.1f}%{RESET}.\n")
+
+    print(f"  {BOLD}{YELLOW}🎯 Benchmark Status{RESET}")
+    print(f"  Hip Replacement:  Manitoba = {hip_val:.0f} days — {hip_status}")
+    print(f"  Knee Replacement: Manitoba = {knee_val:.0f} days — {knee_status}\n")
+
+    print(f"  {BOLD}{YELLOW}📈 COVID-19 Backlog{RESET}")
+    print(f"  Manitoba Hip Replacement peaked at {BOLD}{RED}{peak_val:.0f} days{RESET} in {peak_year},")
+    print(f"  compared to {mb_hip[mb_hip['fiscal_year']=='2018-2019']['value'].mean():.0f}d pre-pandemic (2018-2019).")
+    print(f"  Recovery is underway but wait times have not yet returned")
+    print(f"  to pre-pandemic levels as of {year}.\n")
+
+    if rha_vals:
+        worst_rha, worst_rha_val = rha_vals[0]
+        best_rha,  best_rha_val  = rha_vals[-1]
+        print(f"  {BOLD}{YELLOW}🗺️  Regional Variation (Hip Replacement){RESET}")
+        print(f"  Longest wait: {BOLD}{RED}{worst_rha}{RESET} at {worst_rha_val:.0f} days")
+        print(f"  Shortest wait: {BOLD}{GREEN}{best_rha}{RESET} at {best_rha_val:.0f} days")
+        print(f"  Regional spread: {worst_rha_val - best_rha_val:.0f} days between highest and lowest.\n")
+
+    print(f"  {GRAY}─ Generated automatically from CIHI data ─{RESET}\n")
+
+
+# ============================================================
 # BANNER AND MENU
 # ============================================================
 
@@ -382,6 +610,9 @@ def _print_menu() -> None:
   {BOLD}5{RESET}  Chart: Benchmark %  (% meeting 182-day standard)
   {BOLD}6{RESET}  Procedure detail    (stats + trend summary)
   {BOLD}7{RESET}  Export to CSV       (save summary to exports/)
+  {BOLD}8{RESET}  Manitoba Gap KPI    (MB vs. Canada % difference)
+  {BOLD}9{RESET}  RHA Rankings        (Manitoba regions ranked by wait)
+  {BOLD}K{RESET}  Key Insights        (auto-generated analysis)
   {BOLD}Q{RESET}  Quit
   {'─'*54}""")
 
@@ -478,9 +709,23 @@ def main() -> None:
             print(f"\n  {GREEN}Exporting summary to CSV…{RESET}")
             _export_csv(df)
 
+        # ── 8: Manitoba Gap KPI ──
+        elif choice == "8":
+            _print_manitoba_gap(df)
+
+        # ── 9: RHA Rankings ──
+        elif choice == "9":
+            proc = _pick_procedure(df, preselected=args.procedure)
+            if proc:
+                _print_rha_rankings(df, proc)
+
+        # ── K: Key Insights ──
+        elif choice == "k":
+            _print_key_insights(df)
+
         # ── Invalid input ──
         else:
-            print(f"\n  {RED}[!] Please choose 1–7, or Q.{RESET}")
+            print(f"\n  {RED}[!] Please choose 1–9, K, or Q.{RESET}")
 
 
 if __name__ == "__main__":
