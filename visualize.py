@@ -2,7 +2,7 @@
 # visualize.py
 # Canadian Hospital Wait Times Dashboard
 # ------------------------------------------------------------
-# This file creates three matplotlib charts:
+# This file creates four matplotlib charts:
 #
 #   Chart 1 — Grouped bar chart
 #             Canada vs. Manitoba vs. WRHA, all procedures,
@@ -11,19 +11,48 @@
 #   Chart 2 — Line chart
 #             Canada vs. Manitoba trend over all years
 #             for a user-selected procedure.
+#             Includes COVID-19 pandemic shading (2020-2022).
 #
 #   Chart 3 — Horizontal bar chart
 #             WRHA vs. other Manitoba regional health authorities
 #             for a user-selected procedure.
 #
-# All charts save as PNG files in the charts/ folder.
+#   Chart 4 — Line chart
+#             % of patients meeting the 182-day benchmark
+#             over all years — Canada vs. Manitoba.
+#             Requires the real CIHI file (not mock data).
+#
+# All charts:
+#   - Save automatically as PNG files in the charts/ folder
+#   - Display in a window when a GUI backend is available (Qt5/Tk)
+#   - Fall back gracefully to save-only in headless environments
 # ============================================================
 
 # --- Standard library ---
 from __future__ import annotations
 import textwrap    # wraps long procedure labels on the x-axis
 
-# --- Third-party ---
+# ============================================================
+# DISPLAY BACKEND SETUP
+# Forces TkAgg backend which works in WSL with python3-tk
+# installed. Charts both save as PNG and open in a window.
+# Falls back to Agg (save-only) if Tk is unavailable.
+# ============================================================
+
+import matplotlib
+import os
+
+# Clear any cached backend setting that might interfere
+os.environ.pop("MPLBACKEND", None)
+
+try:
+    matplotlib.use("TkAgg")
+    _BACKEND = "TkAgg"
+except Exception:
+    matplotlib.use("Agg")
+    _BACKEND = "Agg"
+
+# --- Third-party (imported after backend is set) ---
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches   # for custom legend entries
 import pandas as pd
@@ -118,12 +147,32 @@ def _add_benchmark_line(ax: plt.Axes, value: float, label: str,
 
 
 def _show_or_save(fig: plt.Figure, output_path: str | None = None) -> None:
-    """Display the chart on screen and optionally save it as a PNG file."""
+    """
+    Always save the chart as a PNG file (so it's never lost),
+    then attempt to display it in a window if a GUI backend is available.
+
+    In WSL with Qt5 or Tk installed the window opens automatically.
+    In headless environments (no display) the chart still saves correctly
+    and a clear message tells the user where to find it.
+    """
     fig.tight_layout()
+
+    # ── Always save first — guaranteed regardless of display ──
     if output_path:
         fig.savefig(output_path, dpi=160, bbox_inches="tight")
         print(f"[OK] Chart saved: {output_path}")
-    plt.show()
+
+    # ── Attempt to display in a window ──
+    if _BACKEND == "Agg":
+        # No GUI available — tell user where to find the PNG
+        if output_path:
+            print(f"[INFO] No display available in this environment.")
+            print(f"       Open the chart at: {output_path}")
+            print(f"       From WSL: explorer.exe \"{output_path}\"")
+    else:
+        # GUI backend available — show the window
+        plt.show()
+
     plt.close(fig)
 
 
@@ -246,7 +295,7 @@ def chart_trend_for_procedure(
         ("Manitoba", filter_manitoba(proc_df), MANITOBA_BLUE, "s", "--"),
     ]
 
-    fig, ax = plt.subplots(figsize=(12, 7))
+    fig, ax = plt.subplots(figsize=(12, 6))
     plotted = False
 
     for label, level_df, color, marker, linestyle in series:
@@ -296,6 +345,23 @@ def chart_trend_for_procedure(
 
     # 182-day benchmark line
     _add_benchmark_line(ax, 182, "182-day benchmark")
+
+    # ── COVID-19 pandemic shading ──
+    # Shade the backlog years (2020-2021 and 2021-2022) in a soft red
+    # to visually highlight the pandemic spike and recovery pattern.
+    # Only applied when those years exist in the data.
+    all_years = sort_fiscal_years(proc_df["fiscal_year"])
+    if "2020-2021" in all_years and "2021-2022" in all_years:
+        x_start = all_years.index("2020-2021")
+        x_end   = all_years.index("2021-2022")
+        ax.axvspan(x_start - 0.5, x_end + 0.5,
+                   alpha=0.08, color="#D52B1E", zorder=0)
+        ax.text(
+            (x_start + x_end) / 2, ax.get_ylim()[1] * 0.97,
+            "COVID-19\nbacklog",
+            ha="center", va="top", fontsize=8,
+            color="#D52B1E", alpha=0.7, style="italic",
+        )
 
     ax.tick_params(axis="x", rotation=30)
     ax.legend(frameon=True, facecolor=BACKGROUND, edgecolor="none",
@@ -422,35 +488,36 @@ def chart_wrha_vs_manitoba_regions(
         ylabel="Regional Health Authority (RHA)",
     )
     _show_or_save(fig, output_path)
-# ============================================================
+
+
 # ============================================================
 # CHART 4 — Line chart: % meeting 182-day benchmark over time
 # Shows what share of patients received surgery within the
 # pan-Canadian benchmark across all available fiscal years.
 # Canada (red) and Manitoba (blue) are compared side by side.
 # ============================================================
- 
+
 def chart_benchmark_trend(
     df: pd.DataFrame, procedure: str, output_path: str | None = None
 ) -> None:
     """
     Line chart: percentage of patients meeting the 182-day benchmark
     over all fiscal years — Canada vs. Manitoba — for one procedure.
- 
+
     This chart answers: "Are waits getting better or worse over time?"
     A declining line = fewer patients treated on time (worsening backlog).
     A rising line = system recovery and improved access.
- 
+
     Note: this chart requires a '% meeting benchmark' column in the data.
     If that column is absent (e.g. in mock data), a clear message is shown.
     """
     from load_data import COL_BENCHMARK_OPTIONAL   # imported here to avoid circular issues
- 
+
     proc_df = filter_by_procedure(df, procedure)
     if proc_df.empty:
         print(f"[INFO] No records for: {procedure!r}")
         return
- 
+
     # Check whether benchmark data exists in this dataset
     if "benchmark_pct" not in proc_df.columns:
         print(
@@ -459,15 +526,15 @@ def chart_benchmark_trend(
             f"       Download the real file and re-run to see this chart."
         )
         return
- 
+
     series = [
         ("Canada",   filter_national(proc_df), CANADA_RED,    "o", "-"),
         ("Manitoba", filter_manitoba(proc_df), MANITOBA_BLUE, "s", "--"),
     ]
- 
+
     fig, ax = plt.subplots(figsize=(12, 6))
     plotted = False
- 
+
     for label, level_df, color, marker, linestyle in series:
         # Average benchmark % per fiscal year
         trend = (
@@ -476,7 +543,7 @@ def chart_benchmark_trend(
         )
         if trend.empty or trend["benchmark_pct"].isna().all():
             continue
- 
+
         # Sort years chronologically
         trend["fiscal_year"] = pd.Categorical(
             trend["fiscal_year"],
@@ -485,13 +552,13 @@ def chart_benchmark_trend(
         )
         trend = trend.sort_values("fiscal_year")
         plotted = True
- 
+
         ax.plot(
             trend["fiscal_year"], trend["benchmark_pct"],
             marker=marker, markersize=6, linewidth=2.5,
             label=label, color=color, linestyle=linestyle,
         )
- 
+
         # Label each point with its percentage value
         offset_y = 8 if label == "Canada" else -16
         for _, row in trend.iterrows():
@@ -504,25 +571,25 @@ def chart_benchmark_trend(
                     ha="center", fontsize=8,
                     color=color, fontweight="bold",
                 )
- 
+
     if not plotted:
         print(f"[INFO] No benchmark trend data found for {procedure!r}.")
         plt.close(fig)
         return
- 
+
     # Y-axis: percentages from 0-100
     ax.set_ylim(0, 110)
     ax.yaxis.set_major_formatter(
         plt.FuncFormatter(lambda x, _: f"{x:.0f}%")
     )
- 
+
     # 100% reference line — the ideal target
     _add_benchmark_line(ax, 100, "100% target")
- 
+
     ax.tick_params(axis="x", rotation=30)
     ax.legend(frameon=True, facecolor=BACKGROUND, edgecolor="none",
               loc="lower left", fontsize=9)
- 
+
     _style(
         ax,
         title=f"% Patients Meeting 182-Day Benchmark: {procedure}\n"
