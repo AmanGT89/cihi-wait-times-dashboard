@@ -55,26 +55,14 @@ than any single number alone.
   5  Chart: Benchmark %  (% meeting 182-day standard)
   6  Procedure detail    (stats + trend summary)
   7  Export to CSV       (save summary to exports/)
-  Q  Quit
-  ──────────────────────────────────────────────────────
-```
-
----
-MAIN MENU
-  ──────────────────────────────────────────────────────
-  1  Summary table       (all 3 geographic levels)
-  2  Chart: Comparison   (all procedures, latest year)
-  3  Chart: Trend        (one procedure, all years)
-  4  Chart: MB Regions   (WRHA vs. other RHAs)
-  5  Chart: Benchmark %  (% meeting 182-day standard)
-  6  Procedure detail    (stats + trend summary)
-  7  Export to CSV       (save summary to exports/)
   8  Manitoba Gap KPI    (MB vs. Canada % difference)
   9  RHA Rankings        (Manitoba regions ranked by wait)
   K  Key Insights        (auto-generated analysis)
   Q  Quit
   ──────────────────────────────────────────────────────
+```
 
+---
 
 ## 📈 Charts
 
