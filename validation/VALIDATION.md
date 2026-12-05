@@ -1,3 +1,23 @@
+# Data Validation — WITHDRAWN (December 2026)
+
+> **This validation is withdrawn. It did not show what it claimed.**
+>
+> The table below compared the dashboard's output with a column labelled
+> "Real CIHI", but the dashboard's data file was the mock dataset produced by
+> `_generate_mock_excel()` (confirmed identical, cell for cell). The real CIHI
+> table, *Wait Times for Priority Procedures, by Province and Canada, 2008 to
+> 2024*, has no 2024-2025 period, so the "Real CIHI" values could not have come
+> from it. The check was circular and proves nothing about real wait times.
+>
+> For comparison, the real April–September 2024 medians are: Hip Replacement
+> Canada 125 days, Manitoba 175 days; Knee Replacement Canada 151 days,
+> Manitoba 243 days; CT Scan Canada 16 days; MRI Scan Manitoba 104 days.
+>
+> See the correction notice at the top of `README.md` for what happened and
+> what changes with real data. The original text is kept below for the record.
+
+---
+
 # Data Validation
 
 The mock-generated data was independently validated against the real
